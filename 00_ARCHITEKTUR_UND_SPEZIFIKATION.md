@@ -511,54 +511,358 @@ Jedes Modul greift exakt über diese IDs auf das DOM zu:
 
 ## 6. Verbindliche Modul-Schnittstellen auf `window.XsdApp`
 
+Damit jedes `<script id="slot-...">`-Modul unabhängig generiert und getestet werden kann, sind folgende Methodensignaturen auf `window.XsdApp` verbindlich festgelegt:
+
 ### 6.1 `XsdApp.utils` & `XsdApp.loader` (`#slot-1-core`)
+
 ```javascript
 XsdApp.utils = {
-  uid(prefix = 'id'): string,
-  escapeHtml(str): string,
-  escapeXml(str): string,
-  makeQNameKey(ns, localName): string,
+  uid(prefix = 'id'): string,                                   // Erzeugt eindeutige Laufzeit-ID ("id_1", "id_2", ...)
+  escapeHtml(str): string,                                      // Maskiert &, <, >, ", '
+  escapeXml(str): string,                                       // Maskiert &, <, >, ", ' für XML-Ausgabe
+  makeQNameKey(ns, localName): string,                          // Gibt `{${ns || ''}}${localName}` zurück
   parseQNameKey(qnameKey): { namespace: string, localName: string },
   resolveQNameOnNode(xmlElement, rawQName, defaultNs = ''): string,
+    // Zerlegt "pfx:Name" oder "Name", ermittelt URI via xmlElement.lookupNamespaceURI(prefix)
+    // (ohne Präfix: xmlElement.lookupNamespaceURI(null) || defaultNs) und liefert qnameKey zurück.
   getXsChildren(parentEl, localNameFilter = null): Element[],
+    // Liefert direkte Kind-Elemente mit namespaceURI === XS_NS (optional gefiltrert auf localName oder Array von localNames).
   getFirstXsChild(parentEl, localName): Element | null,
-  formatCardinality(minOccurs, maxOccurs): string,
+  formatCardinality(minOccurs, maxOccurs): string,              // z. B. "1..1", "0..1", "0..*", "1..5"
   downloadTextFile(fileName, content, mimeType = 'application/xml'): void
 };
 
 XsdApp.loader = {
-  initDragAndDrop(): void,
-  loadFileList(fileList): Promise<void>,
-  addXsdText(fileName, xmlText, rawPath = fileName): void,
-  removeFile(fileName): void,
-  clearAll(): void,
-  rebuildAll(): void,
-  loadDemoSchemas(): void
+  initDragAndDrop(): void,                                      // Registriert globales Drag-&-Drop-Overlay (#dropzone-overlay)
+  loadFileList(fileList): Promise<void>,                        // Liest mehrere File-Objekte (.xsd -> Schema-Pool, .xml -> öffnet XML-Import)
+  addXsdText(fileName, xmlText, rawPath = fileName): void,      // Fügt einzelne XSD-Textdatei in state.files ein
+  removeFile(fileName): void,                                   // Entfernt Datei aus state.files und baut Registry neu
+  clearAll(): void,                                             // Leert state.files, state.registry, state.xmlInstance
+  rebuildAll(): void,                                           // Parst alle neuen Dateien, ruft XsdApp.resolver.buildRegistry() & emittiert 'schemas:changed'
+  loadDemoSchemas(): void                                       // Lädt eingebautes 2-Datei-Demo-Schema (common.xsd + order.xsd)
 };
 ```
 
-### 6.2 `XsdApp.parser` (`#slot-2-parser`) & `XsdApp.resolver` (`#slot-3-resolver`)
+### 6.2 `XsdApp.parser` (`#slot-2-parser`)
+
 ```javascript
 XsdApp.parser = {
   parseXsdDocument(fileName, xmlText): { parsedSchema: ParsedSchema | null, error: string | null },
   parseAnnotation(xsEl): AnnotationDoc
 };
+```
 
+### 6.3 `XsdApp.resolver` (`#slot-3-resolver`)
+
+```javascript
 XsdApp.resolver = {
   buildRegistry(filesMap): SchemaRegistry,
   getObject(objId): ObjectDef | null,
-  findGlobalElements(): ElementDef[],
-  getEffectiveObjectModel(objId): { obj, targetType, builtInTypeName, compositor, attributes, facets }
+  findGlobalElements(): ElementDef[],                           // Sortierte Liste aller globalen Elemente (nicht-abstrakt zuerst)
+  getEffectiveObjectModel(objId): {
+    obj: ObjectDef,
+    targetType: ComplexTypeDef | SimpleTypeDef | null,
+    builtInTypeName: string | null,
+    compositor: CompositorNode | null,
+    attributes: AttributeDef[],
+    facets: object | null
+  }
 };
 ```
 
-### 6.3 UI-, Diagramm- & XML-Module (`#slot-4` bis `#slot-9`)
+### 6.4 `XsdApp.inspector` (`#slot-4-inspector`)
+
 ```javascript
-XsdApp.inspector = { init(), selectObject(objId, options), goBack(), goForward(), renderExplorer(), renderBreadcrumbs(), renderInspector() };
-XsdApp.svgViewport = { mainCtrl: null, createController(svgEl, viewportGroupId) };
-XsdApp.treeView = { init(), render(rootObjId), expandAll(maxDepth = 3), collapseAll() };
-XsdApp.umlView = { init(), render(focusObjId, depth = 1) };
-XsdApp.builder = { init(), populateRootSelect(), startFromObject(objId, withSampleValues), createInstanceTree(elementDef, options), generateSampleValue(typeIdOrObj, schemaElOrAttr), renderEditor(), focusInstanceNode(uid) };
-XsdApp.xmlIO = { init(), serializeToXml(rootInstance, options), validateInstance(rootInstance), importXmlText(xmlText), renderPreviewAndValidation(), renderInstanceSvg(rootInstance) };
-XsdApp.app = { init(), switchMainTab(tabName), renderWarningsBanner(), renderFilesModal(), runSelfCheck() };
+XsdApp.inspector = {
+  init(): void,                                                 // Bindet Suchfeld, Filter, History-Buttons, Inspektor-Tabs
+  selectObject(objId, options = { pushHistory: true }): void,   // Setzt state.selectedId, pflegt History & emittiert 'selection:changed'
+  goBack(): void,
+  goForward(): void,
+  renderExplorer(): void,                                       // Aktualisiert #explorer-ns-select, #explorer-stats, #explorer-list
+  renderBreadcrumbs(): void,                                    // Aktualisiert #nav-breadcrumbs & Back/Forward-Disabled-Status
+  renderInspector(): void                                       // Aktualisiert #inspector-header & #inspector-content
+};
 ```
+
+### 6.5 `XsdApp.svgViewport` & `XsdApp.treeView` (`#slot-5-tree-view`)
+
+```javascript
+XsdApp.svgViewport = {
+  mainCtrl: null,                                               // Gemeinsame Viewport-Instanz für #diagram-svg ('diagram-viewport')
+  createController(svgEl, viewportGroupId): {
+    zoomIn(): void,
+    zoomOut(): void,
+    fitToScreen(padding = 40): void,
+    setTransform(x, y, scale): void,
+    exportSvg(fileName): void
+  }
+};
+
+XsdApp.treeView = {
+  init(): void,
+  render(rootObjId): void,                                      // Zeichnet horizontalen XSD-Strukturbaum in #diagram-svg
+  expandAll(maxDepth = 3): void,
+  collapseAll(): void
+};
+```
+
+### 6.6 `XsdApp.umlView` (`#slot-6-uml-view`)
+
+```javascript
+XsdApp.umlView = {
+  init(): void,
+  render(focusObjId, depth = 1): void                           // Zeichnet geschichteten UML-Typ-Abhängigkeitsgraphen in #diagram-svg
+};
+```
+
+### 6.7 `XsdApp.builder` (`#slot-7-xml-builder`)
+
+```javascript
+XsdApp.builder = {
+  init(): void,
+  populateRootSelect(): void,                                   // Füllt #builder-root-select mit globalen Elementen
+  startFromObject(objId, withSampleValues = false): void,       // Öffnet Element (oder passendes Träger-Element für Typ) im Baukasten
+  createInstanceTree(elementDef, options = { populateSamples: false, visitedTypes: new Set(), depth: 0 }): InstanceNode,
+  generateSampleValue(typeIdOrObj, schemaElOrAttr = null): string, // Erzeugt validen Beispielwert unter Beachtung von Enums & Facets
+  renderEditor(): void,                                         // Rendert interaktiven Baum-Editor in #builder-tree-editor
+  focusInstanceNode(uid): void                                  // Hebt Knoten mit data-instance-uid hervor und scrollt ihn in Sicht
+};
+```
+
+### 6.8 `XsdApp.xmlIO` (`#slot-8-xml-io-validator`)
+
+```javascript
+XsdApp.xmlIO = {
+  init(): void,
+  serializeToXml(rootInstance, options = { includeComments: false }): string,
+  validateInstance(rootInstance): ValidationIssue[],
+  importXmlText(xmlText): { instance: InstanceNode | null, parseError: string | null },
+  renderPreviewAndValidation(): void,                           // Aktualisiert #builder-xml-output, #builder-instance-svg & #builder-validation-drawer
+  renderInstanceSvg(rootInstance): void                         // Zeichnet grafischen Instanzbaum in #builder-instance-svg
+};
+```
+
+### 6.9 `XsdApp.app` (`#slot-9-bootstrap`)
+
+```javascript
+XsdApp.app = {
+  init(): void,                                                 // Startet alle Module nach DOMContentLoaded
+  switchMainTab(tabName): void,                                 // 'tree' | 'uml' | 'builder'
+  renderWarningsBanner(): void,                                 // Zeigt Parse-Fehler & fehlende xs:import / xs:include Dateien
+  renderFilesModal(): void,                                     // Befüllt #modal-files
+  runSelfCheck(): { ok: boolean, missingModules: string[] }     // Prüft, ob alle Slots 1..8 sauber registriert sind
+};
+```
+
+---
+
+## 7. Detaillierte Algorithmen & Fachlogik je Modul
+
+### 7.1 Multi-File-Loader & QName-Auflösung (`#slot-1-core`)
+
+1. **Datei-Drop & Datei-Auswahl:**
+   - Zieht der Nutzer mehrere Dateien in das Fenster (`dragover` / `drop` auf `window`), öffnet sich `#dropzone-overlay`.
+   - Beim Ablegen werden Dateien anhand der Endung getrennt:
+     - `.xsd`-Dateien (oder `.xml`-Dateien mit Wurzelelement `<schema>` im Namespace `XS_NS`) wandern in `state.files`. Existiert bereits eine Datei gleichen `fileName`s, wird sie aktualisiert (ermöglicht einfaches Nachladen oder Korrigieren einzelner Schemata).
+     - Eine einzelne `.xml`-Instanzdatei (Wurzelelement nicht `XS_NS:schema`) öffnet automatisch den XML-Baukasten und übergibt den Text an `XsdApp.xmlIO.importXmlText(xmlText)`.
+2. **Präzise QName-Auflösung (`resolveQNameOnNode`):**
+   - Ein XSD-Attribut wie `type="pty:PartyType"` oder `base="OrderBaseType"` wird am jeweiligen XML-DOM-Knoten aufgelöst:
+     - Hat `rawQName` einen Doppelpunkt (`prefix:local`), wird `ns = xmlElement.lookupNamespaceURI(prefix) || ''` bestimmt.
+     - Hat `rawQName` **keinen** Doppelpunkt, gilt in XSD für Referenzen (`type`, `base`, `ref`, `itemType`) der Default-XML-Namespace des Dokuments (`xmlElement.lookupNamespaceURI(null)`). Falls dieser leer ist und das Schema keinen Default-Namespace gesetzt hat, fällt er auf `''` zurück (Chameleon-/No-Namespace-Schema).
+     - Ergebnis ist immer `"{ns}local"`.
+
+### 7.2 Präfix-agnostischer XSD-Parser (`#slot-2-parser`)
+
+1. **DOM-Erzeugung & Fehlerprüfung:**
+   - `new DOMParser().parseFromString(xmlText, 'application/xml')`.
+   - Prüfung auf `doc.querySelector('parsererror')` (bzw. `getElementsByTagName('parsererror')[0]`). Falls vorhanden, wird der Fehlertext lesbar extrahiert und als `error` zurückgegeben.
+   - Wurzelelement prüfen: `root.namespaceURI === XS_NS && root.localName === 'schema'`.
+2. **Extraktion globaler & anonymer Definitionen:**
+   - `targetNamespace = root.getAttribute('targetNamespace') || ''`.
+   - `elementFormDefault = root.getAttribute('elementFormDefault') || 'unqualified'`.
+   - Alle `xmlns`- und `xmlns:pfx`-Attribute auf `<xs:schema>` werden in `nsPrefixes` gesammelt.
+   - **`<xs:import>` & `<xs:include>`:**
+     - Bei `include`: `namespace = targetNamespace`.
+     - Bei `import`: `namespace = el.getAttribute('namespace') || ''`.
+     - `schemaLocation = el.getAttribute('schemaLocation') || ''`.
+   - **Anonyme Inline-Typen sauber registrieren:**
+     - Enthält ein `<xs:element name="LineItem">` kein `type="..."`, sondern direkt ein Kind `<xs:complexType>` oder `<xs:simpleType>`, erzeugt der Parser dafür eine synthetische Typ-Definition (`isAnonymous: true`, `id: "ct:{tns}ParentPath$LineItemType"`) und legt sie ebenfalls in `parsedSchema.complexTypes` bzw. `simpleTypes` ab. Das Element erhält `resolvedTypeId` direkt auf diese synthetische ID. Dadurch behandelt der gesamte Rest der App (Strukturbaum, Inspektor, XML-Baukasten, Validator) benannte und anonyme Typen vollkommen einheitlich!
+   - **`complexType`-Inhaltsvarianten vollständig abdecken:**
+     - Fall A – Direktes Modell: Kind ist `sequence`, `choice`, `all` oder `group` + direkte `attribute` / `attributeGroup`.
+     - Fall B – `<xs:complexContent>` mit `<xs:extension base="...">` oder `<xs:restriction base="...">`: speichert `derivationMethod`, `baseTypeQName`, den eigenen Compositor innerhalb von `extension`/`restriction` sowie die dortigen `attribute`/`attributeGroup`.
+     - Fall C – `<xs:simpleContent>` mit `<xs:extension base="...">` oder `<xs:restriction base="...">`: setzt `contentType = 'simpleContent'`, speichert `baseTypeQName`, Attribute und eventuelle Facets (falls `restriction` auf einem `simpleContent` liegt, wird ein synthetischer `SimpleTypeDef` für die Facets angelegt oder die Facets am Typ vermerkt).
+   - **`simpleType`-Varianten abdecken:**
+     - `<xs:restriction base="...">`: liest alle Facet-Kinder (`enumeration` inkl. eigener `<xs:annotation>` pro Enum-Wert!, `pattern`, `minLength`, `maxLength`, `length`, `minInclusive`, `maxInclusive`, `minExclusive`, `maxExclusive`, `totalDigits`, `fractionDigits`, `whiteSpace`).
+     - `<xs:list itemType="...">` (oder anonymes Kind-`simpleType`): `variety = 'list'`.
+     - `<xs:union memberTypes="...">` (Leerzeichen-getrennte Liste von QNames + optionale anonyme Kind-`simpleType`s): `variety = 'union'`.
+
+### 7.3 Cross-File-Resolver & Abhängigkeits-Index (`#slot-3-resolver`)
+
+1. **Zusammenführen mehrerer Dateien (Multi-File Merge):**
+   - Alle `ParsedSchema`-Objekte aus `state.files` werden in einem gemeinsamen `SchemaRegistry` zusammengeführt.
+   - **Chameleon-Include-Unterstützung:** Bindet Schema A (`targetNamespace="urn:a"`) per `<xs:include schemaLocation="base.xsd">` eine Datei `base.xsd` ohne eigenen `targetNamespace` (`""`) ein, werden deren Definitionen zusätzlich unter `"urn:a"` registriert, damit Referenzen innerhalb von `"urn:a"` nahtlos aufgelöst werden.
+   - **Prüfung fehlender Imports/Includes:** Für jeden Eintrag in `parsedSchema.imports` wird geprüft, ob entweder eine Datei mit passendem Basis-Dateinamen (`schemaLocation.split('/').pop()`) in `state.files` geladen ist oder (bei `import`) bereits ein Schema für `import.namespace` existiert (Ausnahme: Standard-Namespaces `XML_NS`, `XS_NS`, `XSI_NS`). Fehlt sie, landet ein Eintrag in `registry.unresolvedImports`.
+2. **Auflösung von Referenzen & Vererbung (Zyklussicher über `visited = new Set()`):**
+   - **Element-`ref`:** Hat ein lokales `ElementDef` ein `refTarget`, übernimmt es `name`, `namespace`, `typeRef`, `resolvedTypeId`, `nillable` und (falls lokal leer) `documentation` vom globalen Ziel-Element, behält aber sein lokales `minOccurs`/`maxOccurs`!
+   - **Attribut-`ref`:** Analog für `<xs:attribute ref="...">` (lokales `use`, `defaultValue`, `fixedValue` überschreiben ggf. das globale Attribut).
+   - **`SimpleType`-Kette & Facet-Vererbung:** Verfolgt `baseTypeQName` rekursiv (mit `visited`-Schutz) bis zum eingebauten XSD-Typ (`xs:string`, `xs:decimal`, `xs:integer`, `xs:boolean`, `xs:date`, etc.) und setzt `primitiveBuiltIn`. Hat ein abgeleiteter `SimpleType` keine eigenen `patterns`, erbt er `patterns` vom Basistyp; `minLength`/`maxLength`-Schranken werden zusammengeführt.
+   - **`ComplexType`-Vererbung (`effectiveCompositor` & `effectiveAttributes`):**
+     - Zuerst werden alle `ownAttrGroupRefs` rekursiv (mit `visited`-Set) zu `AttributeDef[]` entfaltet.
+     - Besitzt der Typ einen `baseTypeQName`:
+       - Ist die Basis ein `ComplexType`:
+         - Bei `derivationMethod === 'extension'`:
+           - Attribute: Geerbte `effectiveAttributes` des Basistyps (markiert mit `inheritedFrom: baseType.id`) + eigene Attribute (eigene überschreiben gleichnamige geerbte). Attribute mit `use === 'prohibited'` werden herausgefiltert.
+           - Inhaltsmodell (`effectiveCompositor`): Besitzen sowohl Basistyp als auch Subtyp einen Compositor, erzeugt der Resolver einen übergeordneten `sequence`-Compositor `[base.effectiveCompositor, ownExpandedCompositor]`. Besitzt nur einer von beiden einen Compositor, wird dieser direkt genutzt.
+         - Bei `derivationMethod === 'restriction'`:
+           - Inhaltsmodell: Der eigene Compositor ersetzt das Basis-Inhaltsmodell (`ownExpandedCompositor`).
+           - Attribute: Geerbte Attribute bleiben erhalten, sofern sie nicht durch eigene redefiniert oder mit `use="prohibited"` ausgeschlossen wurden.
+       - Ist die Basis ein `SimpleType` oder `xs:*` (`simpleContent`): `simpleContentTypeId` verweist auf diesen Typ; `effectiveAttributes` sammelt alle eigenen + `attributeGroup`-Attribute.
+   - **Gruppen-Auflösung (`groupRef`):** Jedes `{ itemKind: 'groupRef' }` innerhalb eines `CompositorNode` wird durch den `rootCompositor` der referenzierten `GroupDef` ersetzt (unter Übernahme von `minOccurs`/`maxOccurs` der Gruppenreferenz; Schutz gegen rekursive Gruppen über `visitedGroups`).
+3. **Aufbau des bidirektionalen Abhängigkeits-Index (`registry.deps`):**
+   - Für jedes Objekt im `SchemaRegistry` wird ein Eintrag `{ baseTypeId, subtypeIds, uses, usedBy }` angelegt.
+   - `addDep(sourceId, targetId, relation, label)` trägt gleichzeitig `uses` bei `sourceId` und `usedBy` bei `targetId` ein (Duplikate nach `sourceId + targetId + relation + label` werden vermieden).
+   - Erfasste Relationen:
+     - `'base'` (`extends` / `restricts` → füllt zugleich `baseTypeId` und beim Ziel `subtypeIds`)
+     - `'elementType'` (Element nutzt ComplexType/SimpleType)
+     - `'childElement'` (ComplexType/Group enthält lokales oder referenziertes Element → verknüpft zusätzlich direkt mit dem Typ des Kind-Elements für schnelle Typ-Graph-Navigation!)
+     - `'attributeType'` (ComplexType/AttrGroup nutzt SimpleType für ein Attribut `@attrName`)
+     - `'groupRef'` / `'attrGroupRef'` (Verwendung von Gruppen).
+
+### 7.4 Linker Explorer, Historie & Rechter Inspektor (`#slot-4-inspector`)
+
+1. **Objekt-Explorer (`#explorer-list`):**
+   - Filtert `registry.objectsById` nach:
+     - `state.namespaceFilter` (`'all'` oder exakter `namespace`)
+     - `state.explorerFilter` (`'all'`, `'element'`, `'complexType'`, `'simpleType'`, `'group'` [umfasst `group` + `attributeGroup`])
+     - `state.searchQuery` (case-insensitive Treffer in `name`, `qnameKey` oder `documentation.summary`).
+   - Standardmäßig werden im Explorer **benannte globale Objekte** angezeigt (anonyme Inline-Typen erscheinen über ihre Eltern-Elemente im Baum/Inspektor, außer bei aktiver Volltextsuche, wenn ihre Doku/Name matcht).
+   - Gruppierte Darstellung mit klaren Farb-Badges (`EL`, `CT`, `ST`, `GR`, `AG`) und Quell-Dateinamen rechtsbündig.
+2. **Rechter Detail-Inspektor (`#inspector-content`):**
+   - **Tab 1 – Erläuterung (`doc`):**
+     - Vollständige Metadaten-Karte: Kanonischer Name, Objektart, `targetNamespace`, Quell-XSD-Datei, Kardinalität / `nillable` / `abstract` / `mixed` / `contentType`, klickbarer Link zum Zieltyp bzw. Basistyp.
+     - Alle `<xs:documentation>`-Einträge (mit Sprach-Tag `de`/`en` falls vorhanden) sauber lesbar formatiert + `<xs:appinfo>`-Codeblock.
+     - Bei Elementen mit ComplexType wird zusätzlich automatisch die Dokumentation des zugehörigen ComplexTypes angezeigt, falls das Element selbst keine eigene `<xs:annotation>` trägt (häufiges Muster in Praxis-XSDs!).
+   - **Tab 2 – Attribute & Einschränkungen (`attrs`):**
+     - Tabelle aller `effectiveAttributes`: Spalten `@Name`, `Pflicht` (`required` rot hervorgehoben, `optional` dezent), `Typ` (klickbarer Link zum SimpleType), `Default/Fixed`, `Herkunft` (eigen vs. geerbt von Basistyp/AttrGroup) und `Erläuterung`.
+     - Sektion **Facets & Enumerations** (falls das Objekt ein `SimpleType` ist oder auf einen `SimpleType` / `simpleContent` zeigt): Alle Facets (`pattern`, `minLength`..`maxInclusive`) als übersichtliche Schlüssel-Wert-Chips sowie eine vollständige Tabelle aller `enumeration`-Werte inkl. deren jeweiliger `<xs:documentation>`!
+   - **Tab 3 – Abhängigkeiten (`deps`):**
+     - Vier übersichtliche, klickbare Sektionen:
+       1. *Vererbungshierarchie:* Komplette Vorfahren-Kette (`BaseType → ...`) und direkte abgeleitete Subtypen (`Subtypes`).
+       2. *Wo verwendet? (`usedBy` – Eingehende Referenzen):* Alle Elemente, Typen und Gruppen, die auf dieses Objekt verweisen (inkl. Quell-XSD).
+       3. *Verwendete Typen & Gruppen (`uses` – Ausgehende Referenzen):* Alle referenzierten Kind-Typen, Attribut-Typen und Gruppen.
+     - Jeder Eintrag ist ein Button mit `data-nav-id=".."` → Klick ruft `XsdApp.inspector.selectObject(id)` auf.
+
+### 7.5 Ansicht 1: Horizontaler XSD-Strukturbaum (`#slot-5-tree-view`)
+
+1. **Wiederverwendbarer SVG-Pan/Zoom-Controller (`svgViewport`):**
+   - Mausrad zoomt relativ zur Mausposition (`scale` begrenzt auf `0.15` bis `3.0`).
+   - Ziehen mit linker Maustaste auf dem Hintergrund verschiebt die Szene (`panX`, `panY`).
+   - `fitToScreen()` liest `viewportGroup.getBBox()` und zentriert den Baum mit Randabstand automatisch im sichtbaren Container.
+   - `exportSvg()` klont das `<svg>`, bettet die relevanten CSS-Farbwerte inline ein und lädt es per `Blob` als `.svg` herunter.
+2. **Aufbau des visuellen Strukturbaums (`treeView.render`):**
+   - Startknoten ist das ausgewählte Objekt (`element`, `complexType`, `simpleType` oder `group`).
+   - Aus dem Objekt wird ein darstellbarer Layout-Baum (`VisualTreeNode`) abgeleitet:
+     - **Element-Knoten (`width: 210, height: 54`):**
+       - Durchgezogener Rahmen bei `minOccurs >= 1`, gestrichelter Rahmen (`stroke-dasharray: 5,3`) bei `minOccurs === 0`.
+       - Links farbiger Balken (`--clr-el`), Titel fett (`name`), darunter Typname gekürzt (`OrderType` oder `xs:string`), rechts oben `@N`-Badge falls Attribute vorhanden sind, rechts unten Kardinalitäts-Pill (`0..*`, `1..1`) falls abweichend von `1..1`.
+       - Kleines Info-Icon `ⓘ` falls `documentation.summary` existiert (zeigt Hover-Tooltip `#diagram-tooltip`).
+     - **Kompositor-Knoten (`width: 68, height: 34`, abgerundetes Sechseck/Pill):**
+       - Visuelle Symbole: `sequence` (`•••` mit Pfeil), `choice` (`⑂` Verzweigung, farblich hervorgehoben), `all` (`≡`).
+       - Falls `minOccurs !== 1 || maxOccurs !== 1`, wird auch am Kompositor das Kardinalitäts-Badge angezeigt (z. B. wiederholbare `choice 0..*`).
+     - **Auf-/Zuklappen & Rekursionsschutz:**
+       - Jeder Pfad im Baum erhält einen eindeutigen `pathKey` (z. B. `"root/comp_1/el:Item"`).
+       - Standardmäßig sind Wurzel + Ebene 1 aufgeklappt (`state.expandedTreePaths`).
+       - Hat ein Knoten Kinder, trägt er rechts einen runden `[+]`- bzw. `[−]`-Schalter (`cx = node.x + node.w`, `cy = node.y + node.h/2`). Klick darauf toggelt `pathKey` in `state.expandedTreePaths` und rendert den Baum neu (ohne den Pan/Zoom hart zurückzusetzen).
+       - **Zykluserkennung:** Taucht dieselbe `resolvedTypeId` entlang der eigenen Vorfahrenkette (`ancestorTypeIds`) erneut auf, wird sie **nicht** automatisch weiter aufgeklappt, sondern mit einem `↻ Rekursiv`-Badge markiert (kann auf expliziten Klick um jeweils eine weitere Ebene geöffnet werden).
+   - **Deterministischer Baum-Layout-Algorithmus (Post-Order Y, Pre-Order X):**
+     - Horizontaler Ebenenabstand `LEVEL_GAP_X = 70`, vertikaler Geschwisterabstand `SIBLING_GAP_Y = 18`.
+     - Schritt 1 (Bottom-Up): Für jeden sichtbaren Knoten wird `subtreeHeight` berechnet: Blattknoten = `node.height`; Elternknoten = `Math.max(node.height, sum(child.subtreeHeight) + (n-1)*SIBLING_GAP_Y)`.
+     - Schritt 2 (Top-Down): `node.x = currentX`; Kinder werden vertikal zentriert im `subtreeHeight`-Korridor platziert; Elternknoten sitzt exakt auf dem vertikalen Mittelpunkt zwischen erstem und letztem Kind (`(firstChild.centerY + lastChild.centerY) / 2`).
+     - Schritt 3 (Kanten): Glatte horizontale kubische Bézier-Kurven (`M x1 y1 C mx y1, mx y2, x2 y2`) vom rechten Rand (bzw. `[−]`-Kreis) des Elternknotens zum linken Rand jedes Kindknotens.
+     - Klick auf eine Element-/Typ-Box selektiert das entsprechende XSD-Objekt im rechten Inspektor (Doppelklick fokussiert dieses Objekt als neue Wurzel des Diagramms).
+
+### 7.6 Ansicht 2: UML-ähnlicher Typ-Abhängigkeitsgraph (`#slot-6-uml-view`)
+
+1. **Nachbarschafts-Extraktion (`depth = 1` oder `2`):**
+   - Fokus ist `focusObjId` (falls ein lokales Element gewählt war, dessen `resolvedTypeId` bzw. das globale Element).
+   - Aus `registry.deps` werden gesammelt:
+     - **Spalte Links (Eingehend & Basis):** Direkter `baseTypeId` (oben links hervorgehoben) sowie alle `usedBy`-Quellknoten (Elemente/Typen/Gruppen, die auf das Fokus-Objekt zeigen). Bei `depth === 2` zusätzlich eine Spalte weiter links für deren Verwender/Basis (gedeckelt auf max. 25 Knoten pro Spalte mit Hinweis `"+ N weitere im Inspektor"`, damit riesige Schemata übersichtlich bleiben).
+     - **Spalte Mitte:** Das fokussierte Objekt als detaillierte **UML-Kompartment-Box** (`width: 260`, variable Höhe):
+       - Kopfzeile: Stereotyp `«complexType»` / `«simpleType»` / `«element»` / `«group»` + fettgedruckter Name + Quell-XSD.
+       - Sektion 2 (Attribute): Bis zu 10 `effectiveAttributes` als `@name : Type [1..1]` (Rest als `+ N weitere Attribute`).
+       - Sektion 3 (Struktur / Werte): Bis zu 12 direkte Kind-Elemente (`name : Type [0..*]`) bzw. bei `SimpleType` die Facets/Enum-Werte!
+     - **Spalte Rechts (Ausgehend & Subtypen):** Alle abgeleiteten `subtypeIds` sowie alle `uses`-Zieltypen (`elementType`, `attributeType`, `groupRef`). Bei `depth === 2` eine weitere Spalte rechts außen.
+2. **Kanten & UML-Pfeilspitzen (`<defs>` Marker):**
+   - **Vererbungskante (`extends` / `restricts`):** Gestrichelte oder durchgezogene violette Linie mit **hohler Dreieckspfeilspitze** (`marker-uml-inherit`, zeigt immer vom Subtyp zum Basistyp!) und mittigem Labelpill `extends` bzw. `restricts`.
+   - **Referenz-/Kompositionskante (`uses`):** Gerichtete Linie mit ausgefüllter Pfeilspitze (`marker-uml-ref`) und Labelpill (z. B. `Item [1..*]` oder `@currency`).
+   - Klick auf jeden Nachbarknoten ruft `XsdApp.inspector.selectObject(nodeId)` auf und zentriert den UML-Graphen sofort auf diesen neuen Knoten!
+
+### 7.7 Exemplarischer XML-Baukasten (`#slot-7-xml-builder`)
+
+1. **Instanz-Erzeugung aus dem XSD (`createInstanceTree`):**
+   - Wählt der Nutzer ein globales Element im Dropdown `#builder-root-select` und klickt:
+     - **„Pflichtstruktur anlegen“ (`populateSamples: false`):**
+       - Erzeugt den Wurzel-`InstanceNode`.
+       - Alle Attribute des effektiven Typs werden in `node.attributes` angelegt: Attribute mit `use === 'required'` oder `fixedValue` sind `enabled: true` (mit `fixedValue || defaultValue || ''`); optionale Attribute sind `enabled: false` (können im Editor per Klick zugeschaltet werden).
+       - Rekursive Traversierung des `effectiveCompositor` (mit Zyklusschutz: falls derselbe ComplexType bereits in `visitedTypes` liegt, wird nur bei `minOccurs >= 1` maximal 1 Ebene tief instanziiert und danach gestoppt):
+         - Bei `sequence` / `all`: Für jedes Kind-Element mit `minOccurs >= 1` werden genau `minOccurs` Instanzknoten erzeugt.
+         - Bei `choice`: Ist `minOccurs >= 1`, wird automatisch Zweig `0` (`choiceSelections[comp.nodeId] = 0`) vorselektiert und dessen Pflichtstruktur angelegt; ist `minOccurs === 0`, bleibt die Choice zunächst leer (`-1` = „Kein Zweig gewählt (optional)“).
+     - **„Mit Musterwerten füllen“ (`populateSamples: true`):**
+       - Wie oben, füllt zusätzlich alle aktiven Attribute und Blatt-Elemente über `generateSampleValue(typeDef)`:
+         - Hat der Typ `facets.enumerations.length > 0` → `enumerations[0].value`.
+         - Hat das Feld `fixedValue` oder `defaultValue` → diesen Wert nutzen.
+         - Sonst nach `primitiveBuiltIn`: `boolean` → `"true"`, `integer`/`int`/`long`/`positiveInteger` → `"1"` (bzw. `minInclusive` falls größer), `decimal`/`double`/`float` → `"19.95"`, `date` → `"2026-01-15"`, `dateTime` → `"2026-01-15T10:30:00Z"`, `time` → `"10:30:00"`, `anyURI` → `"https://example.org/id"`, `ID` → `"ID_1"`, `string` → Beachtung von `minLength`/`maxLength` (z. B. `"Beispiel"` gekürzt/aufgefüllt) oder einfache Mustererkennung für gängige `pattern`s (`[A-Z]{2,3}` → `"DEU"`, `[0-9]{5}` → `"12345"`).
+2. **Interaktiver Baukasten-Editor (`#builder-tree-editor`):**
+   - Rendert eine übersichtliche, eingerückte Baum-Karten-Struktur:
+     - **Knoten-Header:** Klapp-Pfeil `▾`, Element-Name `<Order>`, Typ-Info, Validierungs-Punkt (grün/rot), XSD-Kurzinfo-Tooltip sowie Aktions-Buttons rechts:
+       - `[Duplizieren +]` falls das Element laut XSD mehrfach vorkommen darf (`maxOccurs === 'unbounded'` oder aktuelle Anzahl `< maxOccurs`).
+       - `[↑]` `[↓]` zum Verschieben gleichnamiger Geschwisterknoten.
+       - `[✕ Entfernen]` (bei Pflichtelementen mit Warnhinweis bzw. nur deaktiviert am Root-Knoten; löscht man ein Pflichtelement zu Testzwecken oder ein optionales Element, erscheint im Elternknoten sofort der Button `[+ Fehlendes/Optionales Element <Name> hinzufügen]`).
+     - **Polymorphie (`xsi:type`):** Besitzt der `ComplexType` eines Elements abgeleitete Subtypen (`deps.subtypeIds.length > 0`), zeigt der Knoten ein kompaktes Dropdown *„Konkreter Typ (`xsi:type`): [Standard | SubTypeA | SubTypeB]“*, das Attribute und erlaubte Kind-Elemente dynamisch auf den gewählten Subtyp umschaltet!
+     - **Attribute-Zeile (kompakt ausklappbar):**
+       - Pflichtattribute (`required`) mit festem Label `@currency *`; optionale Attribute mit Checkbox `[x] @version`.
+       - Eingabefeld richtet sich nach dem Attribut-SimpleType: `<select>` bei `enumeration`, `<select>` (`true`/`false`) bei `boolean`, sonst `<input type="text">` mit `placeholder` (Datentyp + Facet-Hinweis wie `Muster: [A-Z]{3}`).
+     - **Wert-Eingabe (bei Blatt-Elementen / `simpleContent` / `mixed`):**
+       - `<select>` bei `enumeration` (zeigt im Dropdown `WERT — Erläuterung aus xs:documentation`!), `true`/`false`-Auswahl bei `boolean`, `date`-Hinweis oder Textfeld bei sonstigen SimpleTypes. Bei `fixedValue` schreibgeschützt (`readonly`).
+     - **Struktur-Steuerung für `<xs:choice>` & optionale Kind-Elemente:**
+       - Enthält der ComplexType des Knotens einen `<xs:choice>`-Kompositor, rendert der Editor direkt eine hervorgehobene **Choice-Auswahlleiste** (`⑂ Auswahl (Choice): [Zweig A | Zweig B | ...]`). Wechselt der Nutzer den Zweig, werden die Kindknoten des bisherigen Zweigs sauber durch die Pflichtknoten des neu gewählten Zweigs ersetzt!
+       - Für alle laut XSD erlaubten, aktuell noch hinzufügbaren Kind-Elemente (`count < maxOccurs`) zeigt der Knoten unten eine Aktionsleiste **`+ Kind-Element hinzufügen:`** mit Chips für jedes verfügbare Kind-Element inkl. Kardinalitäts-Anzeige (`+ DeliveryNotes (0..1)`, `+ LineItem (1..*)`).
+
+### 7.8 XML-Import, XSD-Validierungs-Engine & XML-/SVG-Ausgabe (`#slot-8-xml-io-validator`)
+
+1. **Import bestehender XML-Dateien & Hydrierung in den Baukasten (`importXmlText`):**
+   - Parst `xmlText` mit `DOMParser`. Bei Syntaxfehlern Rückgabe von `parseError` (Anzeige in `#xml-import-error`).
+   - Ermittelt für das XML-Wurzelelement `{rootEl.namespaceURI || ''}rootEl.localName` und sucht das passende globale Element in `registry.elementsByQName` (Fallback: falls die XML-Datei keinen Namespace deklariert hat, aber genau ein globales Element gleichen `localName`s im Schema existiert, wird dieses zugeordnet und eine Validierungswarnung wegen fehlendem `xmlns` vermerkt).
+   - **Rekursive Hydrierung (`hydrateDomElement(domEl, expectedSchemaEl)`):**
+     - Legt einen `InstanceNode` an. Wurde `expectedSchemaEl` nicht im Schema gefunden, wird `isUnknown = true` gesetzt, aber der Knoten samt allen seinen XML-Attributen, seinem Text und seinen XML-Kindern vollständig übernommen (nichts geht verloren!).
+     - Prüft `xsi:type` am `domEl`: Falls gesetzt, wird der QName aufgelöst und `xsiTypeOverride` gesetzt.
+     - Gleiche alle erwarteten `effectiveAttributes` mit `domEl.attributes` ab (`xmlns`- und `xsi:`-Steuerattribute werden übersprungen). Im XML vorhandene Attribute werden `enabled: true` mit ihrem gelesenen Wert gesetzt; im XML vorhandene, aber laut XSD unbekannte Attribute werden mit `isUnknown: true, enabled: true` angehängt.
+     - Liest direkten Textinhalt (nur `Node.TEXT_NODE` / `Node.CDATA_SECTION_NODE` zusammengesetzt und bei nicht-reinem Whitespace übernommen).
+     - Für jedes Kind-XML-Element in `domEl.children`: Sucht im `effectiveCompositor` des Eltern-ComplexTypes nach einer passenden `ElementDef` (Abgleich nach `(localName, namespace)` bzw. Fallback `localName`). Wird das Kind innerhalb eines `<xs:choice>`-Kompositors gefunden, wird automatisch `choiceSelections[choiceNode.nodeId]` auf den entsprechenden Zweig-Index gesetzt! Unbekannte Kind-Elemente werden mit `isUnknown: true` aufgenommen.
+   - Nach erfolgreichem Import wird `state.xmlInstance = hydratedRoot` gesetzt, in den Tab `#tab-main-builder` gewechselt, sofort validiert und sowohl im Baum-Editor als auch im XML-/SVG-Preview dargestellt!
+
+2. **Regelbasierte XSD-Validierungs-Engine (`validateInstance`):**
+   - Durchläuft `state.xmlInstance` rekursiv und sammelt `ValidationIssue[]`:
+     1. **Unbekannte Elemente & Attribute:** `node.isUnknown === true` → `UNKNOWN_ELEMENT`; `attr.isUnknown === true && !complexType.hasAnyAttribute` → `UNKNOWN_ATTRIBUTE`.
+     2. **Pflichtattribute & Attribut-Facets:** `schemaAttr.use === 'required'` und (`!attr.enabled` oder leerer Wert ohne erlaubten Leerstring) → `ATTR_REQUIRED`; `fixedValue` verletzt → `ATTR_FIXED`; Wertprüfung gegen den `SimpleType` des Attributs.
+     3. **Kompositor-, Reihenfolge- & Kardinalitätsprüfung (`validateCompositor`):**
+        - Prüft für jedes `ElementDef` in `sequence` / `all`, ob die tatsächliche Anzahl passender Kind-Knoten zwischen `minOccurs` und `maxOccurs` liegt (`MISSING_REQUIRED` bzw. `MAX_OCCURS`).
+        - Prüft in `sequence`, ob die vorhandenen Kind-Elemente in der definierten Reihenfolge auftreten (`SEQUENCE_ORDER`).
+        - Prüft in `choice`, ob bei `minOccurs >= 1` mindestens ein Zweig belegt ist (`CHOICE_EMPTY`) und ob gleichzeitig Elemente aus **mehreren** sich ausschließenden Zweigen einer einfachen `choice` (`maxOccurs === 1`) existieren (`CHOICE_CONFLICT`, z. B. aus einer fehlerhaft importierten XML-Datei!).
+     4. **Datentyp- & SimpleType-Facet-Prüfung (`validateSimpleValue`):**
+        - Ist `nillable === true` und kein Wert gesetzt, ist leer erlaubt; sonst Prüfung gegen `fixedValue`, Basis-Datentyp (`integer` via `/^[+-]?\d+$/`, `decimal` via `/^[+-]?(\d+(\.\d+)?|\.\d+)$/`, `boolean` in `['true','false','1','0']`, `date` via `/^\d{4}-\d{2}-\d{2}/`, `dateTime` via ISO-8601-Regex) sowie alle `facets`:
+          - `enumerations`: Wert muss in `enumerations.map(e => e.value)` liegen (`FACET_ENUM`).
+          - `patterns`: Jedes XSD-Pattern `p` wird als vollständig verankerter Ausdruck `new RegExp('^(?:' + p + ')$', 'u')` geprüft (`FACET_PATTERN`, mit `try/catch` falls ein exotisches XSD-Regex-Konstrukt in JS nicht kompiliert).
+          - `exactLength`, `minLength`, `maxLength` (`FACET_LENGTH`).
+          - `minInclusive`, `maxInclusive`, `minExclusive`, `maxExclusive` (numerischer Vergleich bei Zahlentypen) sowie `totalDigits` / `fractionDigits` (`FACET_RANGE`).
+
+3. **Sauberer XML-Serializer (`serializeToXml`):**
+   - Sammelt alle im `InstanceNode`-Baum tatsächlich verwendeten Namespaces (`root.namespace`, qualifizierte Kind-Elemente, qualifizierte Attribute, `xsi` falls `xsiTypeOverride` genutzt wird) und vergibt sprechende Präfixe aus `registry.namespaces` (bzw. `ns1`, `ns2` als Fallback; der Namespace des Root-Elements kann sauber als `xmlns="..."` oder mit seinem Schema-Präfix ausgegeben werden).
+   - Erzeugt eine XML-Deklaration `<?xml version="1.0" encoding="UTF-8"?>` und rückt jede Ebene sauber mit 2 Leerzeichen ein.
+   - Ist `options.includeComments === true` und besitzt ein Element eine `documentation.summary`, wird über dem öffnenden Tag ein einzeiliger Kommentar `<!-- ... -->` eingefügt (`--` im Text sicher durch `- -` ersetzt).
+
+4. **Grafischer XML-Instanzbaum (`renderInstanceSvg` in `#builder-instance-svg`):**
+   - Nutzt denselben Layout-Ansatz wie der Strukturbaum, visualisiert aber die **konkreten Instanzdaten** des Nutzers:
+     - Jede Box zeigt `<ElementName>`, darunter aktive `@attr="wert"`-Paare und bei Blattknoten den konkreten Wert `"EUR"` / `"19.95"` hervorgehoben.
+     - Hat ein Knoten einen Eintrag in `state.validationIssues`, erhält die Box im SVG einen roten Rahmen und ein `!`-Fehler-Badge!
+     - Klick auf einen Knoten im Instanz-SVG fokussiert sofort das zugehörige Eingabefeld links im `#builder-tree-editor`.
