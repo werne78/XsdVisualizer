@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:ord="urn:test:order"
+           xmlns:pty="urn:test:party"
+           xmlns:cmn="urn:test:common"
+           targetNamespace="urn:test:order"
+           elementFormDefault="qualified">
+
+  <xs:import namespace="urn:test:common" schemaLocation="common.xsd"/>
+  <xs:import namespace="urn:test:party" schemaLocation="party.xsd"/>
+
+  <xs:annotation>
+    <xs:documentation xml:lang="de">Kaufbestellungs-Schema mit Positionen, Preisen und Zahlungs-Choice.</xs:documentation>
+    <xs:appinfo>Domain: Procurement | Owner: Core-Architecture</xs:appinfo>
+  </xs:annotation>
+
+  <xs:complexType name="MoneyAmountType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Geldbetrag mit verpflichtender Währungsangabe (simpleContent).</xs:documentation>
+    </xs:annotation>
+    <xs:simpleContent>
+      <xs:extension base="cmn:PositiveAmountType">
+        <xs:attribute name="currency" type="cmn:CurrencyCodeType" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="LineItemType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Einzelne Bestellposition.</xs:documentation>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:element name="Sku" type="xs:string">
+        <xs:annotation><xs:documentation>Artikelnummer.</xs:documentation></xs:annotation>
+      </xs:element>
+      <xs:element name="Title" type="xs:string"/>
+      <xs:element name="Quantity" type="xs:positiveInteger" default="1"/>
+      <xs:element name="UnitPrice" type="ord:MoneyAmountType"/>
+    </xs:sequence>
+    <xs:attribute name="lineNo" type="xs:positiveInteger" use="required"/>
+  </xs:complexType>
+
+  <xs:complexType name="PurchaseOrderType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Vollständiger Bestellbeleg eines Kunden.</xs:documentation>
+      <xs:appinfo>Rule-ID: PO-2026-01</xs:appinfo>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:element name="OrderNumber">
+        <xs:annotation><xs:documentation>Format: PO- gefolgt von 6 Ziffern.</xs:documentation></xs:annotation>
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="PO-[0-9]{6}"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="OrderDate" type="xs:date"/>
+      <xs:element name="Buyer" type="pty:PartyBaseType">
+        <xs:annotation><xs:documentation>Käufer (im XML über xsi:type als Corporate- oder PrivateCustomer konkretisieren).</xs:documentation></xs:annotation>
+      </xs:element>
+      <xs:element name="ShipToAddress" type="cmn:AddressType" minOccurs="0">
+        <xs:annotation><xs:documentation>Abweichende Lieferanschrift (optional).</xs:documentation></xs:annotation>
+      </xs:element>
+      <xs:element name="Items">
+        <xs:annotation><xs:documentation>Container für mindestens eine Bestellposition (anonymer ComplexType).</xs:documentation></xs:annotation>
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="LineItem" type="ord:LineItemType" minOccurs="1" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:choice>
+        <xs:annotation><xs:documentation>Entweder Kauf auf Rechnung ODER SEPA-Lastschrift.</xs:documentation></xs:annotation>
+        <xs:element name="InvoicePayment">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="PaymentTermDays" type="xs:positiveInteger" default="30"/>
+              <xs:element name="CostCenter" type="xs:string" minOccurs="0"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="DirectDebitPayment">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Iban">
+                <xs:simpleType>
+                  <xs:restriction base="xs:string">
+                    <xs:pattern value="[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}"/>
+                  </xs:restriction>
+                </xs:simpleType>
+              </xs:element>
+              <xs:element name="MandateReference" type="xs:string"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:choice>
+      <xs:element name="CustomerNote" type="xs:string" minOccurs="0" maxOccurs="3"/>
+    </xs:sequence>
+    <xs:attribute name="priority" use="optional" default="NORMAL">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="LOW"/>
+          <xs:enumeration value="NORMAL"/>
+          <xs:enumeration value="HIGH"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attributeGroup ref="cmn:AuditMetadataGroup"/>
+  </xs:complexType>
+
+  <xs:element name="PurchaseOrder" type="ord:PurchaseOrderType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Wurzelelement einer elektronischen Kaufbestellung.</xs:documentation>
+    </xs:annotation>
+  </xs:element>
+
+</xs:schema>

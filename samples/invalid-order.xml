@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ord:PurchaseOrder xmlns:ord="urn:test:order"
+                   xmlns:pty="urn:test:party"
+                   xmlns:cmn="urn:test:common"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   schemaVersion="9.9">
+  <ord:OrderNumber>INVALID-12</ord:OrderNumber>
+  <ord:OrderDate>2026-11-30</ord:OrderDate>
+  <ord:Buyer xsi:type="pty:PrivateCustomerType" partyId="CUST-002">
+    <pty:DisplayName>Max Mustermann</pty:DisplayName>
+    <pty:BillingAddress>
+      <cmn:Street>Hauptstr. 1</cmn:Street>
+      <cmn:PostalCode>12A</cmn:PostalCode>
+      <cmn:City>Berlin</cmn:City>
+      <cmn:CountryCode>DE</cmn:CountryCode>
+    </pty:BillingAddress>
+    <pty:BirthDate>kein-datum</pty:BirthDate>
+  </ord:Buyer>
+  <ord:Items>
+    <ord:LineItem lineNo="1">
+      <ord:Sku>X-1</ord:Sku>
+      <ord:Title>Testartikel</ord:Title>
+      <ord:Quantity>2</ord:Quantity>
+      <ord:UnitPrice currency="JPY">-15.999</ord:UnitPrice>
+    </ord:LineItem>
+  </ord:Items>
+  <ord:InvoicePayment>
+    <ord:PaymentTermDays>14</ord:PaymentTermDays>
+  </ord:InvoicePayment>
+  <ord:DirectDebitPayment>
+    <ord:Iban>DE89370400440532013000</ord:Iban>
+    <ord:MandateReference>M-1</ord:MandateReference>
+  </ord:DirectDebitPayment>
+  <ord:UnbekanntesZusatzfeld>Darf beim Import nicht verloren gehen!</ord:UnbekanntesZusatzfeld>
+</ord:PurchaseOrder>

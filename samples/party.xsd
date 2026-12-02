@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:pty="urn:test:party"
+           xmlns:cmn="urn:test:common"
+           targetNamespace="urn:test:party"
+           elementFormDefault="qualified">
+
+  <xs:import namespace="urn:test:common" schemaLocation="common.xsd"/>
+
+  <xs:annotation>
+    <xs:documentation xml:lang="de">Geschäftspartner-Stammdaten (abstrakter Basistyp + Firmen- und Privatkunden).</xs:documentation>
+  </xs:annotation>
+
+  <xs:complexType name="PartyBaseType" abstract="true">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Abstrakter Basistyp für alle Geschäftspartner.</xs:documentation>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:element name="DisplayName" type="xs:string">
+        <xs:annotation><xs:documentation>Anzeigename oder Firmenbezeichnung.</xs:documentation></xs:annotation>
+      </xs:element>
+      <xs:element name="BillingAddress" type="cmn:AddressType"/>
+      <xs:element name="ContactEmail" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="partyId" type="xs:string" use="required">
+      <xs:annotation><xs:documentation>Eindeutige Partnernummer im Quellsystem.</xs:documentation></xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="CorporateCustomerType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Geschäftskunde (juristische Person) inkl. USt-IdNr. und optionalem Mutterkonzern.</xs:documentation>
+    </xs:annotation>
+    <xs:complexContent>
+      <xs:extension base="pty:PartyBaseType">
+        <xs:sequence>
+          <xs:element name="VatNumber">
+            <xs:annotation><xs:documentation>Umsatzsteuer-Identifikationsnummer (z. B. DE123456789).</xs:documentation></xs:annotation>
+            <xs:simpleType>
+              <xs:restriction base="xs:string">
+                <xs:pattern value="[A-Z]{2}[0-9A-Z]{8,12}"/>
+              </xs:restriction>
+            </xs:simpleType>
+          </xs:element>
+          <!-- Selbstreferenz zum Testen des Rekursionsschutzes in Baum, UML und XML-Baukasten -->
+          <xs:element name="ParentCompany" type="pty:CorporateCustomerType" minOccurs="0">
+            <xs:annotation><xs:documentation>Übergeordnete Konzerngesellschaft (rekursive Struktur).</xs:documentation></xs:annotation>
+          </xs:element>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="PrivateCustomerType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Privatkunde (natürliche Person) mit Geburtsdatum.</xs:documentation>
+    </xs:annotation>
+    <xs:complexContent>
+      <xs:extension base="pty:PartyBaseType">
+        <xs:sequence>
+          <xs:element name="BirthDate" type="xs:date"/>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:element name="Customer" type="pty:PartyBaseType">
+    <xs:annotation>
+      <xs:documentation xml:lang="de">Eigenständiges Geschäftspartner-Dokument.</xs:documentation>
+    </xs:annotation>
+  </xs:element>
+
+</xs:schema>

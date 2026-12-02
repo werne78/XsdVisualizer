@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:cmn="urn:test:common"
+            targetNamespace="urn:test:common"
+            elementFormDefault="qualified"
+            attributeFormDefault="unqualified">
+
+  <xsd:annotation>
+    <xsd:documentation xml:lang="de">Gemeinsame Basisdatentypen, Adressen und Prüfattribute.</xsd:documentation>
+  </xsd:annotation>
+
+  <xsd:simpleType name="CurrencyCodeType">
+    <xsd:annotation>
+      <xsd:documentation xml:lang="de">Dreistelliger ISO-4217 Währungscode.</xsd:documentation>
+    </xsd:annotation>
+    <xsd:restriction base="xsd:string">
+      <xsd:enumeration value="EUR">
+        <xsd:annotation><xsd:documentation>Euro (Europäische Wirtschafts- und Währungsunion)</xsd:documentation></xsd:annotation>
+      </xsd:enumeration>
+      <xsd:enumeration value="USD">
+        <xsd:annotation><xsd:documentation>US-Dollar</xsd:documentation></xsd:annotation>
+      </xsd:enumeration>
+      <xsd:enumeration value="CHF">
+        <xsd:annotation><xsd:documentation>Schweizer Franken</xsd:documentation></xsd:annotation>
+      </xsd:enumeration>
+    </xsd:restriction>
+  </xsd:simpleType>
+
+  <xsd:simpleType name="PostalCodeType">
+    <xsd:annotation>
+      <xsd:documentation xml:lang="de">Fünfstellige Postleitzahl (nur Ziffern).</xsd:documentation>
+    </xsd:annotation>
+    <xsd:restriction base="xsd:string">
+      <xsd:pattern value="[0-9]{5}"/>
+    </xsd:restriction>
+  </xsd:simpleType>
+
+  <xsd:simpleType name="PositiveAmountType">
+    <xsd:annotation>
+      <xsd:documentation xml:lang="de">Positiver Geldbetrag mit maximal 2 Nachkommastellen.</xsd:documentation>
+    </xsd:annotation>
+    <xsd:restriction base="xsd:decimal">
+      <xsd:minExclusive value="0"/>
+      <xsd:fractionDigits value="2"/>
+    </xsd:restriction>
+  </xsd:simpleType>
+
+  <xsd:attributeGroup name="AuditMetadataGroup">
+    <xsd:annotation>
+      <xsd:documentation xml:lang="de">Technische Metadaten zur Nachvollziehbarkeit eines Dokuments.</xsd:documentation>
+    </xsd:annotation>
+    <xsd:attribute name="createdAt" type="xsd:dateTime" use="required">
+      <xsd:annotation><xsd:documentation>Zeitpunkt der Belegerstellung (ISO-8601).</xsd:documentation></xsd:annotation>
+    </xsd:attribute>
+    <xsd:attribute name="schemaVersion" type="xsd:string" fixed="2.1">
+      <xsd:annotation><xsd:documentation>Feste Version des Nachrichtenformats.</xsd:documentation></xsd:annotation>
+    </xsd:attribute>
+    <xsd:attribute name="correlationId" type="xsd:string" use="optional">
+      <xsd:annotation><xsd:documentation>Optionale Prozess-Korrelations-ID.</xsd:documentation></xsd:annotation>
+    </xsd:attribute>
+  </xsd:attributeGroup>
+
+  <xsd:complexType name="AddressType">
+    <xsd:annotation>
+      <xsd:documentation xml:lang="de">Postanschrift eines Geschäftspartners oder Lieferorts.</xsd:documentation>
+    </xsd:annotation>
+    <xsd:sequence>
+      <xsd:element name="Street" type="xsd:string">
+        <xsd:annotation><xsd:documentation>Straße und Hausnummer.</xsd:documentation></xsd:annotation>
+      </xsd:element>
+      <xsd:element name="AddressLine2" type="xsd:string" minOccurs="0">
+        <xsd:annotation><xsd:documentation>Optionaler Adresszusatz (Gebäude, Etage, Postfach).</xsd:documentation></xsd:annotation>
+      </xsd:element>
+      <xsd:element name="PostalCode" type="cmn:PostalCodeType"/>
+      <xsd:element name="City" type="xsd:string"/>
+      <xsd:element name="CountryCode" default="DE">
+        <xsd:simpleType>
+          <xsd:restriction base="xsd:string">
+            <xsd:pattern value="[A-Z]{2}"/>
+          </xsd:restriction>
+        </xsd:simpleType>
+      </xsd:element>
+    </xsd:sequence>
+  </xsd:complexType>
+
+</xsd:schema>
