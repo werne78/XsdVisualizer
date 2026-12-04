@@ -12,7 +12,7 @@
 
 | Area | Capabilities |
 | :--- | :--- |
-| **Multi-XSD Loader & Resolver** | Drag & drop or pick any number of `.xsd` files simultaneously. Resolves `<xs:import>`, `<xs:include>` (including Chameleon includes), namespaces, prefixes (`xs:`, `xsd:`, default NS), inheritance (`extension`/`restriction`), `group`, `attributeGroup`, and anonymous inline types entirely in memory. Displays a warning banner when imported schema files are still missing. |
+| **Multi-XSD & Folder Loader** | Drag & drop or pick multiple `.xsd` files **or an entire folder including all subfolders** (`📁 Load Folder` via `webkitdirectory` or recursive folder Drag & Drop via `webkitGetAsEntry`). Automatically skips unrelated files (`.pdf`, `.md`, images, `.git`, `node_modules`). Resolves `<xs:import>`, `<xs:include>` (including Chameleon includes), namespaces, prefixes (`xs:`, `xsd:`, default NS), inheritance (`extension`/`restriction`), `group`, `attributeGroup`, and anonymous inline types entirely in memory. |
 | **Object Explorer & History** | Instant full-text search across names & `<xs:documentation>`, filter by `targetNamespace` and object category (`Elements`, `ComplexTypes`, `SimpleTypes`, `Groups`), plus browser-style Back/Forward navigation (`Alt+←` / `Alt+→`) and clickable breadcrumbs. |
 | **3-Tab Detail Inspector** | **1. Documentation:** Metadata, cardinality, type/base links, formatted `<xs:documentation>` (with automatic type-doc fallback) & `<xs:appinfo>`. **2. Attributes & Facets:** Effective own + inherited attributes (`required`/`optional`, `default`/`fixed`) and full facet/enumeration tables with per-value descriptions. **3. Dependencies:** Base type chain, derived subtypes, inbound *"Where Used?"* (`usedBy`), and outbound references (`uses`). |
 | **View 1: XSD Structure Tree** | Horizontal XMLSpy-style SVG tree with pan & zoom, compositor badges (`sequence` `•••`, `choice` `⑂`, `all` `≡`), solid vs. dashed optional borders, `@N` attribute counters, cardinality pills (`0..1`, `1..*`), cycle protection (`↻`), interactive `[+]`/`[−]` branch folding, and `.svg` export. |
@@ -26,9 +26,9 @@
 
 1. **Open the app:** Double-click [`index.html`](index.html) to open it directly in any modern browser (Chrome, Edge, Firefox). No installation or local server is needed.
 2. **Try the built-in Demo:** Click **`✨ Load Demo XSDs`** / **`✨ Demo-XSDs laden`** in the top toolbar to explore a 3-file cross-namespace schema (`common.xsd`, `party.xsd`, `order.xsd`).
-3. **Or drag & drop your own schemas:**
-   - Drop multiple `.xsd` files anywhere onto the browser window (or use `samples/common.xsd`, `samples/party.xsd`, `samples/order.xsd` from this repository).
-   - If an `<xs:import>` or `<xs:include>` references a file you haven't dropped yet, the yellow warning banner tells you exactly which file/namespace is missing so you can drop it in right away.
+3. **Or drag & drop your own schemas or folders:**
+   - Drop multiple `.xsd` files **or an entire root folder (with nested subfolders)** anywhere onto the browser window, or click **`📁 Load Folder`** / **`📁 Ordner laden`**. Non-XSD files inside the folder tree are automatically ignored.
+   - If an `<xs:import>` or `<xs:include>` references a file you haven't loaded yet, the yellow warning banner tells you exactly which file/namespace is missing so you can drop or load it right away.
 4. **Build or import XML:**
    - Switch to **`🧩 XML Instance Builder`** (or click **`⚡ Build as XML`** from any diagram/inspector).
    - Click **`✨ Generate Sample XML`** for a ready-to-use valid instance, or **`📥 Import XML`** and test with [`samples/valid-order.xml`](samples/valid-order.xml) and [`samples/invalid-order.xml`](samples/invalid-order.xml).
@@ -95,7 +95,7 @@ XsdVisualizer/
 ### Internal Single-File Architecture (`index.html`)
 Internally, `index.html` is cleanly organized into 10 isolated `<script id="slot-...">` modules communicating exclusively through `window.XsdApp`:
 - `#slot-0-init` — Global state, Event Bus, and DE/EN i18n dictionary (`XsdApp.i18n`)
-- `#slot-1-core` — QName/XML utilities, multi-file Drag & Drop loader, and built-in 3-file demo
+- `#slot-1-core` — QName/XML utilities, multi-file & recursive folder loader, and built-in 3-file demo
 - `#slot-2-parser` — Prefix-agnostic XSD DOM parser
 - `#slot-3-resolver` — Cross-file merger, cycle-safe inheritance/group resolver & bidirectional dependency index
 - `#slot-4-inspector` — Object Explorer, history breadcrumbs & 3-tab Detail Inspector
