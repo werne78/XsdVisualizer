@@ -49,7 +49,7 @@ Anforderungen an HTML & exakt einzuhaltende DOM-IDs:
 1. `<html lang="de" data-theme="dark">` mit `<style id="app-styles">`.
 2. Modernes, kompaktes 3-Spalten-IDE-Layout (`height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr auto;`) mit CSS-Variablen für `html[data-theme="dark"]` und `html[data-theme="light"]` sowie Farbcodes für Objektarten (`--clr-el: #3b82f6`, `--clr-ct: #8b5cf6`, `--clr-st: #10b981`, `--clr-gr: #f59e0b`, `--clr-at: #06b6d4`, `--clr-err: #ef4444`, `--clr-warn: #f59e0b`).
 3. Oberer Header:
-   - App-Titel, `#btn-upload-xsd`, verstecktes `<input type="file" id="input-xsd-files" multiple accept=".xsd,.xml">`, `#btn-load-demo`, `#btn-manage-files`, `#btn-clear-all`, `#btn-theme-toggle`.
+   - App-Titel, `#btn-upload-xsd`, verstecktes `<input type="file" id="input-xsd-files" multiple accept=".xsd,.xml">`, `#btn-upload-folder`, verstecktes `<input type="file" id="input-xsd-folder" webkitdirectory directory multiple>`, `#btn-load-demo`, `#btn-manage-files`, `#btn-clear-all`, `#btn-theme-toggle`.
    - Navigationsleiste darunter/integriert: `#nav-btn-back`, `#nav-btn-forward`, `#nav-breadcrumbs`.
 4. Einklappbares Warnbanner `#banner-warnings` (standardmäßig `hidden`).
 5. Hauptbereich (3 Spalten: Links `290px`, Mitte `1fr`, Rechts `360px`, jeweils unabhängig scrollbar):
@@ -127,12 +127,15 @@ Vorhandener globaler Vertrag auf `window.XsdApp`:
 2. Implementiere `XsdApp.loader` vollständig mit exakt diesen Methoden:
    - `addXsdText(fileName, xmlText, rawPath = fileName)`:
      Normalisiert `cleanName = fileName.split(/[\\/]/).pop()`. Speichert in `XsdApp.state.files.set(cleanName, { fileName: cleanName, rawPath, xmlText, sizeBytes: new Blob([xmlText]).size, parseError: null, parsedSchema: null })`.
-   - `loadFileList(fileList)` (`async`):
-     Liest alle übergebenen `File`-Objekte per `file.text()`.
-     Prüft für jede Datei per schnellem XML-Check (`DOMParser`), ob das Wurzelelement `localName === 'schema' && namespaceURI === XS_NS` ist oder der Dateiname auf `.xsd` endet:
-     - Falls XSD: ruft `addXsdText(file.name, text, file.webkitRelativePath || file.name)` auf.
-     - Falls XML-Instanzdatei (nicht `xs:schema`): merkt sich den Text; nachdem ggf. mitgelieferte XSDs durch `rebuildAll()` verarbeitet wurden, ruft es (falls `XsdApp.xmlIO && XsdApp.xmlIO.importXmlText` existiert) den XML-Import auf und wechselt über `XsdApp.app?.switchMainTab?.('builder')` in den Baukasten.
-     Ruft nach dem Einlesen von XSDs `rebuildAll()` auf und sendet `XsdApp.bus.emit('status:notify', { message: ..., level: 'success' })`.
+   - `loadFileList(fileList, options = { fromFolder: false })` (`async`):
+     Akzeptiert `FileList`, `File[]` oder `{ file, relPath }[]`. Überspringt bei Ordner-Scans (`fromFolder: true`) oder gemischten Drops automatisch alle Dateien ohne `.xsd`/`.xml`-Endung (zählt `ignoredCount`). Prüft für `.xsd`/`.xml`-Dateien per `DOMParser`, ob das Wurzelelement `localName === 'schema' && namespaceURI === XS_NS` ist oder der Dateiname auf `.xsd` endet:
+     - Falls XSD: ruft `addXsdText(file.name, text, relPath || file.webkitRelativePath || file.name)` auf (bewahrt bei gleichnamigen Dateien in verschiedenen Unterordnern den relativen Pfad als Schlüssel).
+     - Falls XML-Instanzdatei (nicht `xs:schema`): nur bei `!fromFolder` in den XML-Baukasten importieren (bei Ordner-Scans werden fremde `.xml`-Dateien sauber ignoriert).
+     Ruft nach dem Einlesen von XSDs `rebuildAll()` auf und sendet `XsdApp.bus.emit('status:notify', ...)` inkl. Anzahl geladener XSDs und ignorierter Dateien.
+   - `collectDroppedFiles(dataTransfer)` (`async`):
+     Nutzt `dataTransfer.items` + `item.webkitGetAsEntry()` und traversiert Ordner rekursiv über `entry.createReader().readEntries()` in einer Schleife bis ein leerer Batch zurückkommt (wichtig für Ordner mit >100 Dateien; ignoriert `.git`/`node_modules`), gibt `{ items: [{ file, relPath }], fromFolder: boolean }` zurück.
+   - `initDragAndDrop()`:
+     Bindet `dragenter`, `dragover`, `dragleave`, `drop` auf `window` mit Zähler gegen Child-Flackern, blendet `#dropzone-overlay` ein/aus und übergibt das Ergebnis von `await collectDroppedFiles(e.dataTransfer)` an `loadFileList(items, { fromFolder })`.
    - `removeFile(fileName)`: löscht aus `state.files` und ruft `rebuildAll()`.
    - `clearAll()`: leert `state.files`, setzt `state.registry = null`, `state.selectedId = null`, `state.history = []`, `state.historyIndex = -1`, `state.xmlInstance = null`, `state.validationIssues = []`, emittiert `'schemas:changed'` mit `null` und `'instance:changed'`.
    - `rebuildAll()`:

@@ -981,8 +981,12 @@
       </div>
       <div class="header-actions">
         <input type="file" id="input-xsd-files" multiple accept=".xsd,.xml" hidden />
+        <input type="file" id="input-xsd-folder" webkitdirectory directory multiple hidden />
         <button type="button" class="btn btn-primary" id="btn-upload-xsd" data-i18n="header.upload" data-i18n-title="header.uploadTitle" title="Eine oder mehrere .xsd-Dateien (oder .xml) öffnen">
           📂 XSD / XML laden
+        </button>
+        <button type="button" class="btn" id="btn-upload-folder" data-i18n="header.uploadFolder" data-i18n-title="header.uploadFolderTitle" title="Ganzen Ordner inklusive aller Unterordner nach XSD-Dateien durchsuchen">
+          📁 Ordner laden
         </button>
         <button type="button" class="btn" id="btn-load-demo" data-i18n="header.demo" data-i18n-title="header.demoTitle" title="Eingebautes Multi-XSD-Beispielprojekt laden">
           ✨ Demo-XSDs laden
@@ -1079,6 +1083,7 @@
             <p data-i18n-html="empty.desc">Ziehe beliebig viele <code>.xsd</code>-Dateien per Drag &amp; Drop in dieses Fenster oder starte direkt mit dem integrierten Multi-Schema-Beispiel.</p>
             <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
               <button type="button" class="btn btn-primary" data-i18n="empty.pickFiles" onclick="document.getElementById('btn-upload-xsd').click()">📂 XSD-Dateien wählen</button>
+              <button type="button" class="btn" data-i18n="empty.pickFolder" onclick="document.getElementById('btn-upload-folder').click()">📁 Ordner (inkl. Unterordner)</button>
               <button type="button" class="btn" data-i18n="empty.loadDemo" onclick="document.getElementById('btn-load-demo').click()">✨ Demo laden</button>
             </div>
           </div>
@@ -1199,6 +1204,7 @@
         <div id="missing-imports-list" style="margin-top:14px;"></div>
       </div>
       <div class="modal-footer">
+        <button type="button" class="btn" id="btn-modal-files-add-folder" data-i18n="modalFiles.addFolder">📁 Ordner hinzufügen</button>
         <button type="button" class="btn btn-primary" id="btn-modal-files-add" data-i18n="modalFiles.addMore">＋ Weitere XSD-Dateien hinzufügen</button>
       </div>
     </div>
@@ -1237,6 +1243,8 @@
         de: {
           'header.upload': '📂 XSD / XML laden',
           'header.uploadTitle': 'Eine oder mehrere .xsd-Dateien (oder .xml) öffnen',
+          'header.uploadFolder': '📁 Ordner laden',
+          'header.uploadFolderTitle': 'Ganzen Ordner inklusive aller Unterordner rekursiv nach XSD-Dateien durchsuchen',
           'header.demo': '✨ Demo-XSDs laden',
           'header.demoTitle': 'Eingebautes Multi-XSD-Beispielprojekt laden',
           'header.files': '🗂 Dateien & Imports',
@@ -1286,6 +1294,7 @@
           'empty.title': 'Mehrere XSD-Dateien visualisieren',
           'empty.desc': 'Ziehe beliebig viele <code>.xsd</code>-Dateien per Drag &amp; Drop in dieses Fenster oder starte direkt mit dem integrierten Multi-Schema-Beispiel.',
           'empty.pickFiles': '📂 XSD-Dateien wählen',
+          'empty.pickFolder': '📁 Ordner (inkl. Unterordner)',
           'empty.loadDemo': '✨ Demo laden',
           'builder.rootLabel': 'Root:',
           'builder.noGlobalElements': '(Keine globalen Elemente)',
@@ -1378,13 +1387,14 @@
           'inspector.usedByEmpty': 'Wird von keinem anderen globalen Objekt direkt referenziert (z. B. Root-Element).',
           'inspector.usesTitle': 'Referenzierte Objekte — Ausgehend ({n})',
           'inspector.usesEmpty': 'Verweist nur auf eingebaute XSD-Basisdatentypen.',
-          'dropzone.title': '📂 XSD-Schemadateien (.xsd) oder Beispiel-XML (.xml) hier ablegen',
-          'dropzone.subtitle': 'Mehrere Dateien werden automatisch über Namespace & schemaLocation verknüpft',
+          'dropzone.title': '📂 XSD-Dateien, ganze Ordner (inkl. Unterordner) oder Beispiel-XML hier ablegen',
+          'dropzone.subtitle': 'Mehrere Dateien und Unterordner werden rekursiv durchsucht und automatisch verknüpft',
           'modalFiles.title': '🗂 Geladene XSD-Dateien & Schema-Imports',
           'modalFiles.colFile': 'Datei',
           'modalFiles.colSize': 'Größe',
           'modalFiles.colDefs': 'Definitionen',
           'modalFiles.colStatus': 'Status',
+          'modalFiles.addFolder': '📁 Ordner hinzufügen',
           'modalFiles.addMore': '＋ Weitere XSD-Dateien hinzufügen',
           'modalFiles.empty': 'Noch keine XSD-Dateien geladen.',
           'modalFiles.valid': '✓ Gültig',
@@ -1399,6 +1409,8 @@
           'status.objectsCount': '{n} globale Schema-Objekte',
           'status.demoLoaded': 'Demo-Projekt (common.xsd, party.xsd, order.xsd) geladen.',
           'status.xsdLoaded': '{n} XSD-Datei(en) geladen und aufgelöst.',
+          'status.folderLoaded': '{n} XSD-Datei(en) aus Ordnerbaum geladen ({ignored} andere Dateien ignoriert).',
+          'status.folderNoXsd': 'Keine gültigen XSD-Dateien im gewählten Ordner gefunden ({ignored} Dateien geprüft).',
           'status.xmlImported': 'XML erfolgreich importiert und gegen XSD geprüft.',
           'status.xmlCopied': 'XML in die Zwischenablage kopiert.',
           'status.cleared': 'Arbeitsbereich zurückgesetzt.',
@@ -1411,6 +1423,8 @@
         en: {
           'header.upload': '📂 Load XSD / XML',
           'header.uploadTitle': 'Open one or more .xsd schema files (or an .xml instance)',
+          'header.uploadFolder': '📁 Load Folder',
+          'header.uploadFolderTitle': 'Recursively scan a folder and all subfolders for XSD files',
           'header.demo': '✨ Load Demo XSDs',
           'header.demoTitle': 'Load built-in multi-XSD example project',
           'header.files': '🗂 Files & Imports',
@@ -1460,6 +1474,7 @@
           'empty.title': 'Visualize Multiple XSD Files',
           'empty.desc': 'Drag &amp; drop any number of <code>.xsd</code> files into this window or start immediately with the built-in multi-schema demo.',
           'empty.pickFiles': '📂 Choose XSD Files',
+          'empty.pickFolder': '📁 Choose Folder (recursive)',
           'empty.loadDemo': '✨ Load Demo',
           'builder.rootLabel': 'Root:',
           'builder.noGlobalElements': '(No global elements)',
@@ -1552,13 +1567,14 @@
           'inspector.usedByEmpty': 'Not directly referenced by another global object (e.g. root element).',
           'inspector.usesTitle': 'Referenced Objects — Outbound ({n})',
           'inspector.usesEmpty': 'References built-in XSD primitive types only.',
-          'dropzone.title': '📂 Drop XSD schema files (.xsd) or sample XML (.xml) here',
-          'dropzone.subtitle': 'Multiple files are automatically linked by namespace & schemaLocation',
+          'dropzone.title': '📂 Drop XSD files, whole folders (incl. subfolders), or sample XML here',
+          'dropzone.subtitle': 'Folders and subfolders are scanned recursively and linked automatically',
           'modalFiles.title': '🗂 Loaded XSD Files & Schema Imports',
           'modalFiles.colFile': 'File',
           'modalFiles.colSize': 'Size',
           'modalFiles.colDefs': 'Definitions',
           'modalFiles.colStatus': 'Status',
+          'modalFiles.addFolder': '📁 Add Folder',
           'modalFiles.addMore': '＋ Add More XSD Files',
           'modalFiles.empty': 'No XSD files loaded yet.',
           'modalFiles.valid': '✓ Valid',
@@ -1573,6 +1589,8 @@
           'status.objectsCount': '{n} global schema objects',
           'status.demoLoaded': 'Demo project (common.xsd, party.xsd, order.xsd) loaded.',
           'status.xsdLoaded': '{n} XSD file(s) loaded and resolved.',
+          'status.folderLoaded': '{n} XSD file(s) loaded from folder tree ({ignored} other files skipped).',
+          'status.folderNoXsd': 'No valid XSD files found in selected folder ({ignored} files checked).',
           'status.xmlImported': 'XML imported and validated against XSD.',
           'status.xmlCopied': 'XML copied to clipboard.',
           'status.cleared': 'Workspace cleared.',
@@ -2072,12 +2090,70 @@
 </xs:schema>`
       };
 
+      const IGNORED_DIRS = new Set(['.git', 'node_modules', '.svn', '__macosx', '.vscode', '.idea']);
+
+      function readAllDirectoryEntries(dirReader) {
+        return new Promise((resolve, reject) => {
+          const all = [];
+          function readBatch() {
+            dirReader.readEntries(batch => {
+              if (!batch || batch.length === 0) {
+                resolve(all);
+              } else {
+                all.push(...batch);
+                readBatch();
+              }
+            }, reject);
+          }
+          readBatch();
+        });
+      }
+
+      async function traverseFsEntry(entry, prefixPath = '') {
+        if (!entry) return [];
+        if (entry.isFile) {
+          return new Promise(resolve => {
+            entry.file(
+              file => {
+                const relPath = (entry.fullPath || `${prefixPath}${file.name}`).replace(/^\/+/, '');
+                resolve([{ file, relPath }]);
+              },
+              () => resolve([])
+            );
+          });
+        }
+        if (entry.isDirectory) {
+          if (IGNORED_DIRS.has((entry.name || '').toLowerCase())) return [];
+          try {
+            const reader = entry.createReader();
+            const children = await readAllDirectoryEntries(reader);
+            const results = [];
+            const nextPrefix = `${prefixPath}${entry.name}/`;
+            for (const ch of children) {
+              const sub = await traverseFsEntry(ch, nextPrefix);
+              results.push(...sub);
+            }
+            return results;
+          } catch (_) {
+            return [];
+          }
+        }
+        return [];
+      }
+
       XsdApp.loader = {
         addXsdText(fileName, xmlText, rawPath = fileName) {
-          const cleanName = String(fileName).split(/[\\/]/).pop();
-          XsdApp.state.files.set(cleanName, {
-            fileName: cleanName,
-            rawPath: rawPath || cleanName,
+          const normPath = String(rawPath || fileName).replace(/\\/g, '/').replace(/^\/+/, '');
+          const cleanName = normPath.split('/').pop() || String(fileName);
+          let key = cleanName;
+          const existing = XsdApp.state.files.get(key);
+          if (existing && existing.rawPath && existing.rawPath !== normPath) {
+            key = normPath;
+          }
+          XsdApp.state.files.set(key, {
+            fileName: key,
+            baseName: cleanName,
+            rawPath: normPath,
             xmlText,
             sizeBytes: new Blob([xmlText]).size,
             parseError: null,
@@ -2085,33 +2161,98 @@
           });
         },
 
-        async loadFileList(fileList) {
+        async collectDroppedFiles(dataTransfer) {
+          const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
+          let sawDirectory = false;
+          const entries = [];
+
+          if (items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+            for (const item of items) {
+              if (item.kind !== 'file') continue;
+              const entry = item.webkitGetAsEntry();
+              if (entry) {
+                if (entry.isDirectory) sawDirectory = true;
+                entries.push(entry);
+              }
+            }
+          }
+
+          if (entries.length > 0) {
+            const collected = [];
+            for (const entry of entries) {
+              const sub = await traverseFsEntry(entry, '');
+              collected.push(...sub);
+            }
+            return { items: collected, fromFolder: sawDirectory };
+          }
+
+          const rawFiles = dataTransfer?.files ? Array.from(dataTransfer.files) : [];
+          return {
+            items: rawFiles.map(file => ({ file, relPath: file.webkitRelativePath || file.name })),
+            fromFolder: false
+          };
+        },
+
+        async loadFileList(fileList, options = { fromFolder: false }) {
           if (!fileList || fileList.length === 0) return;
+          const fromFolder = Boolean(options?.fromFolder);
+          const normalized = Array.from(fileList).map(item => {
+            if (item && item.file) return item;
+            return { file: item, relPath: item.webkitRelativePath || item.name };
+          });
+
           let xsdCount = 0;
+          let ignoredCount = 0;
           let xmlInstanceText = null;
           let xmlInstanceName = '';
 
-          for (const file of Array.from(fileList)) {
-            const text = await file.text();
+          for (const { file, relPath } of normalized) {
+            if (!file || !file.name) continue;
+            const lowerName = file.name.toLowerCase();
+            const isXsdExt = lowerName.endsWith('.xsd');
+            const isXmlExt = lowerName.endsWith('.xml');
+
+            // Skip unrelated binary/doc files when scanning folders or mixed drops
+            if (!isXsdExt && !isXmlExt) {
+              ignoredCount += 1;
+              continue;
+            }
+
+            let text = '';
+            try {
+              text = await file.text();
+            } catch (_) {
+              ignoredCount += 1;
+              continue;
+            }
+
             const probeDoc = new DOMParser().parseFromString(text, 'application/xml');
             const root = probeDoc.documentElement;
             const isXsdRoot = root && root.namespaceURI === XS_NS && root.localName === 'schema';
-            const endsWithXsd = file.name.toLowerCase().endsWith('.xsd');
 
-            if (isXsdRoot || endsWithXsd) {
-              this.addXsdText(file.name, text, file.webkitRelativePath || file.name);
+            if (isXsdRoot || isXsdExt) {
+              this.addXsdText(file.name, text, relPath || file.name);
               xsdCount += 1;
-            } else {
+            } else if (!fromFolder) {
               xmlInstanceText = text;
               xmlInstanceName = file.name;
+            } else {
+              ignoredCount += 1;
             }
           }
 
           if (xsdCount > 0) {
             this.rebuildAll();
             XsdApp.bus.emit('status:notify', {
-              message: XsdApp.i18n.t('status.xsdLoaded', { n: xsdCount }),
+              message: (fromFolder || ignoredCount > 0)
+                ? XsdApp.i18n.t('status.folderLoaded', { n: xsdCount, ignored: ignoredCount })
+                : XsdApp.i18n.t('status.xsdLoaded', { n: xsdCount }),
               level: 'success'
+            });
+          } else if (fromFolder) {
+            XsdApp.bus.emit('status:notify', {
+              message: XsdApp.i18n.t('status.folderNoXsd', { ignored: ignoredCount }),
+              level: 'warn'
             });
           }
 
@@ -2219,12 +2360,15 @@
             if (dragDepth === 0) overlay.hidden = true;
           });
 
-          window.addEventListener('drop', e => {
+          window.addEventListener('drop', async e => {
             e.preventDefault();
             dragDepth = 0;
             overlay.hidden = true;
-            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-              this.loadFileList(e.dataTransfer.files);
+            if (e.dataTransfer) {
+              const { items, fromFolder } = await this.collectDroppedFiles(e.dataTransfer);
+              if (items.length > 0) {
+                this.loadFileList(items, { fromFolder });
+              }
             }
           });
         },
@@ -2994,8 +3138,17 @@
         for (const ps of loadedSchemas) {
           for (const imp of ps.imports) {
             if (imp.namespace === XS_NS || imp.namespace === XSI_NS || imp.namespace === XML_NS) continue;
-            const locName = imp.schemaLocation ? imp.schemaLocation.split(/[\\/]/).pop() : '';
-            const targetEntry = locName ? filesMap.get(locName) : null;
+            const normLoc = imp.schemaLocation ? imp.schemaLocation.replace(/\\/g, '/').replace(/^\.\//, '') : '';
+            const locName = normLoc ? normLoc.split('/').pop() : '';
+            let targetEntry = locName ? filesMap.get(locName) : null;
+            if (!targetEntry && normLoc) {
+              for (const cand of filesMap.values()) {
+                if (cand.rawPath === normLoc || cand.rawPath?.endsWith('/' + normLoc) || cand.baseName === locName) {
+                  targetEntry = cand;
+                  break;
+                }
+              }
+            }
 
             if (imp.kind === 'include') {
               if (targetEntry && targetEntry.parsedSchema) {
@@ -7071,8 +7224,11 @@
               const statusHtml = f.parseError
                 ? `<span style="color:var(--clr-err);">${U.escapeHtml(f.parseError.slice(0, 60))}</span>`
                 : `<span style="color:var(--clr-ok);">${U.escapeHtml(t('modalFiles.valid'))}</span>`;
+              const pathSub = f.rawPath && f.rawPath !== f.fileName
+                ? `<div style="font-size:10.5px;color:var(--text-muted);font-weight:400;">${U.escapeHtml(f.rawPath)}</div>`
+                : '';
               return `<tr>
-                <td style="font-family:var(--font-mono);font-weight:600;">${U.escapeHtml(f.fileName)}</td>
+                <td style="font-family:var(--font-mono);font-weight:600;">${U.escapeHtml(f.fileName)}${pathSub}</td>
                 <td style="font-family:var(--font-mono);font-size:11px;">${U.escapeHtml(ps?.targetNamespace || '—')}</td>
                 <td>${(f.sizeBytes / 1024).toFixed(1)} KB</td>
                 <td>${defCount} global</td>
@@ -7129,14 +7285,22 @@
           XsdApp.builder.init();
           XsdApp.xmlIO.init();
 
-          // File upload & header controls
+          // File & recursive folder upload controls
           const fileInput = document.getElementById('input-xsd-files');
+          const folderInput = document.getElementById('input-xsd-folder');
           document.getElementById('btn-upload-xsd')?.addEventListener('click', () => fileInput?.click());
           document.getElementById('btn-modal-files-add')?.addEventListener('click', () => fileInput?.click());
+          document.getElementById('btn-upload-folder')?.addEventListener('click', () => folderInput?.click());
+          document.getElementById('btn-modal-files-add-folder')?.addEventListener('click', () => folderInput?.click());
 
           fileInput?.addEventListener('change', e => {
-            if (e.target.files?.length) XsdApp.loader.loadFileList(e.target.files);
+            if (e.target.files?.length) XsdApp.loader.loadFileList(e.target.files, { fromFolder: false });
             fileInput.value = '';
+          });
+
+          folderInput?.addEventListener('change', e => {
+            if (e.target.files?.length) XsdApp.loader.loadFileList(e.target.files, { fromFolder: true });
+            folderInput.value = '';
           });
 
           document.getElementById('btn-load-demo')?.addEventListener('click', () => {
